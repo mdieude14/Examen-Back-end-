@@ -1,0 +1,333 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "CityLunch API",
+    "description": "API REST sécurisée pour la plateforme de livraison de repas CityLunch.\n\n**Authentification** : Les routes protégées nécessitent un token JWT.\nConnectez-vous via `POST /v1/livreurs/login` pour obtenir un token,\npuis utilisez le bouton **Authorize** ci-dessous.",
+    "version": "1.0.0",
+    "contact": {
+      "name": "CityLunch",
+      "email": "dev@citylunch.fr"
+    }
+  },
+  "servers": [
+    {
+      "url": "http://localhost:3000/v1",
+      "description": "Serveur de développement"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "BearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    },
+    "schemas": {
+      "Product": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "format": "uuid", "example": "a1b2c3d4-..." },
+          "nom": { "type": "string", "example": "Poulet rôti aux herbes" },
+          "type": { "type": "string", "enum": ["plat", "dessert"], "example": "plat" },
+          "description": { "type": "string", "example": "Servi avec légumes de saison" },
+          "prix": { "type": "number", "format": "float", "example": 9.5 },
+          "quantiteDisponible": { "type": "integer", "example": 20 },
+          "date": { "type": "string", "format": "date", "example": "2024-01-15" },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "ProductInput": {
+        "type": "object",
+        "required": ["nom", "type", "prix", "quantiteDisponible"],
+        "properties": {
+          "nom": { "type": "string", "example": "Poulet rôti aux herbes" },
+          "type": { "type": "string", "enum": ["plat", "dessert"], "example": "plat" },
+          "description": { "type": "string", "example": "Servi avec légumes de saison" },
+          "prix": { "type": "number", "example": 9.5 },
+          "quantiteDisponible": { "type": "integer", "example": 20 },
+          "date": { "type": "string", "format": "date", "description": "Facultatif — date du jour par défaut" }
+        }
+      },
+      "Livreur": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "nom": { "type": "string", "example": "Dupont" },
+          "prenom": { "type": "string", "example": "Jean" },
+          "email": { "type": "string", "format": "email", "example": "jean.dupont@citylunch.fr" },
+          "telephone": { "type": "string", "example": "0612345678" },
+          "disponible": { "type": "boolean", "example": true },
+          "position": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+              "lat": { "type": "number" },
+              "lng": { "type": "number" }
+            }
+          },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "LivreurInput": {
+        "type": "object",
+        "required": ["nom", "prenom", "email"],
+        "properties": {
+          "nom": { "type": "string", "example": "Dupont" },
+          "prenom": { "type": "string", "example": "Jean" },
+          "email": { "type": "string", "format": "email", "example": "jean.dupont@citylunch.fr" },
+          "telephone": { "type": "string", "example": "0612345678" }
+        }
+      },
+      "BagItem": {
+        "type": "object",
+        "properties": {
+          "productId": { "type": "string", "format": "uuid" },
+          "quantite": { "type": "integer", "example": 5 },
+          "addedAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time" },
+          "product": { "$ref": "#/components/schemas/Product" }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "success": { "type": "boolean", "example": false },
+          "message": { "type": "string" },
+          "errors": { "type": "array", "items": { "type": "string" } }
+        }
+      },
+      "Success": {
+        "type": "object",
+        "properties": {
+          "success": { "type": "boolean", "example": true },
+          "message": { "type": "string" }
+        }
+      }
+    }
+  },
+  "paths": {
+    "/products": {
+      "get": {
+        "tags": ["Produits"],
+        "summary": "Lister les produits",
+        "description": "Retourne tous les produits. Filtrable par date et/ou type.",
+        "parameters": [
+          { "in": "query", "name": "date", "schema": { "type": "string", "format": "date" }, "description": "Filtrer par date (YYYY-MM-DD)" },
+          { "in": "query", "name": "type", "schema": { "type": "string", "enum": ["plat", "dessert"] }, "description": "Filtrer par type" }
+        ],
+        "responses": {
+          "200": {
+            "description": "Liste des produits",
+            "content": { "application/json": { "schema": { "type": "object", "properties": { "success": { "type": "boolean" }, "count": { "type": "integer" }, "data": { "type": "array", "items": { "$ref": "#/components/schemas/Product" } } } } } }
+          }
+        }
+      },
+      "post": {
+        "tags": ["Produits"],
+        "summary": "Créer un produit",
+        "description": "**Contrainte métier** : Maximum 3 plats et 2 desserts par jour.",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ProductInput" } } }
+        },
+        "responses": {
+          "201": { "description": "Produit créé" },
+          "409": { "description": "Quota journalier atteint (3 plats ou 2 desserts)" },
+          "422": { "description": "Données invalides" }
+        }
+      }
+    },
+    "/products/{id}": {
+      "get": {
+        "tags": ["Produits"],
+        "summary": "Détail d'un produit",
+        "parameters": [{ "in": "path", "name": "id", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "200": { "description": "Produit trouvé" },
+          "404": { "description": "Produit introuvable" }
+        }
+      },
+      "put": {
+        "tags": ["Produits"],
+        "summary": "Modifier un produit (mise à jour partielle)",
+        "parameters": [{ "in": "path", "name": "id", "required": true, "schema": { "type": "string" } }],
+        "requestBody": {
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ProductInput" } } }
+        },
+        "responses": {
+          "200": { "description": "Produit mis à jour" },
+          "404": { "description": "Produit introuvable" }
+        }
+      },
+      "delete": {
+        "tags": ["Produits"],
+        "summary": "Supprimer un produit",
+        "parameters": [{ "in": "path", "name": "id", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "200": { "description": "Produit supprimé" },
+          "404": { "description": "Produit introuvable" }
+        }
+      }
+    },
+    "/livreurs": {
+      "get": {
+        "tags": ["Livreurs"],
+        "summary": "Lister les livreurs",
+        "responses": {
+          "200": { "description": "Liste des livreurs (sans mot de passe)" }
+        }
+      },
+      "post": {
+        "tags": ["Livreurs"],
+        "summary": "Créer un livreur",
+        "description": "Le gérant crée le compte. Un email avec le mot de passe généré est envoyé automatiquement.",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/LivreurInput" } } }
+        },
+        "responses": {
+          "201": { "description": "Livreur créé, email envoyé" },
+          "409": { "description": "Email déjà utilisé" },
+          "422": { "description": "Données invalides" }
+        }
+      }
+    },
+    "/livreurs/login": {
+      "post": {
+        "tags": ["Authentification"],
+        "summary": "Connexion livreur → JWT",
+        "description": "Retourne un token JWT valable 8h (durée d'un service).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["email", "password"],
+                "properties": {
+                  "email": { "type": "string", "format": "email" },
+                  "password": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Connexion réussie, token JWT retourné" },
+          "401": { "description": "Identifiants incorrects" }
+        }
+      }
+    },
+    "/livreurs/{id}": {
+      "get": {
+        "tags": ["Livreurs"],
+        "summary": "Détail d'un livreur",
+        "parameters": [{ "in": "path", "name": "id", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Livreur trouvé" }, "404": { "description": "Introuvable" } }
+      },
+      "put": {
+        "tags": ["Livreurs"],
+        "summary": "Modifier un livreur",
+        "description": "Permet aussi de mettre à jour le champ `disponible` pour signaler une indisponibilité.",
+        "parameters": [{ "in": "path", "name": "id", "required": true, "schema": { "type": "string" } }],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  { "$ref": "#/components/schemas/LivreurInput" },
+                  { "type": "object", "properties": { "disponible": { "type": "boolean" } } }
+                ]
+              }
+            }
+          }
+        },
+        "responses": { "200": { "description": "Livreur mis à jour" }, "404": { "description": "Introuvable" } }
+      },
+      "delete": {
+        "tags": ["Livreurs"],
+        "summary": "Supprimer un livreur",
+        "parameters": [{ "in": "path", "name": "id", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Livreur supprimé" }, "404": { "description": "Introuvable" } }
+      }
+    },
+    "/bags/me": {
+      "get": {
+        "tags": ["Sac (JWT requis)"],
+        "summary": "Consulter son sac",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Contenu du sac avec détails produits" },
+          "401": { "description": "Token manquant ou invalide" }
+        }
+      }
+    },
+    "/bags/me/items": {
+      "post": {
+        "tags": ["Sac (JWT requis)"],
+        "summary": "Ajouter un produit dans son sac",
+        "description": "**Contrainte métier** : La quantité ne peut pas dépasser le stock disponible. Le stock est décrémenté automatiquement.",
+        "security": [{ "BearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["productId", "quantite"],
+                "properties": {
+                  "productId": { "type": "string", "format": "uuid" },
+                  "quantite": { "type": "integer", "minimum": 1, "example": 5 }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Produit ajouté au sac" },
+          "401": { "description": "Token manquant ou invalide" },
+          "404": { "description": "Produit introuvable" },
+          "409": { "description": "Stock insuffisant" }
+        }
+      }
+    },
+    "/bags/me/items/{productId}": {
+      "delete": {
+        "tags": ["Sac (JWT requis)"],
+        "summary": "Retirer un produit du sac",
+        "description": "Le stock est réintégré. Si `quantite` n'est pas fourni, tout le produit est retiré.",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "in": "path", "name": "productId", "required": true, "schema": { "type": "string" } },
+          { "in": "query", "name": "quantite", "schema": { "type": "integer" }, "description": "Quantité à retirer (défaut : tout)" }
+        ],
+        "responses": {
+          "200": { "description": "Produit retiré du sac" },
+          "401": { "description": "Token manquant ou invalide" },
+          "404": { "description": "Produit non trouvé dans le sac" }
+        }
+      }
+    },
+    "/bags/movements": {
+      "get": {
+        "tags": ["Sac (JWT requis)"],
+        "summary": "Historique des mouvements de stock",
+        "description": "Retourne tous les chargements et retours du livreur connecté.",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Liste des mouvements" },
+          "401": { "description": "Token manquant ou invalide" }
+        }
+      }
+    }
+  },
+  "tags": [
+    { "name": "Produits", "description": "Gestion des plats et desserts du jour (public)" },
+    { "name": "Livreurs", "description": "Gestion des livreurs (public)" },
+    { "name": "Authentification", "description": "Connexion livreur → JWT" },
+    { "name": "Sac (JWT requis)", "description": "Gestion du sac du livreur (authentifié)" }
+  ]
+}
